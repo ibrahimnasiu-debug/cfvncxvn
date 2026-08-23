@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Floor Plan</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
+    #app { position: relative; width: 100vw; height: 100vh; }
+    #app canvas { display: block; }
+
+    .panel {
+      position: absolute; top: 16px; left: 16px; z-index: 10;
+      background: rgba(24, 28, 24, 0.72); backdrop-filter: blur(6px);
+      color: #f2f2ee; padding: 12px 14px; border-radius: 10px;
+      font-size: 13px; line-height: 1.5; max-width: 260px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.25);
+    }
+    .panel h1 { font-size: 15px; margin: 0 0 6px; }
+    .panel p { margin: 0 0 8px; opacity: 0.85; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    button {
+      background: #3a4a3a; color: #fff; border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer;
+    }
+    button:hover { background: #4a5e4a; }
+
+    .room-label {
+      color: #1b1b18; background: rgba(255,255,255,0.82); padding: 2px 7px;
+      border-radius: 5px; font-size: 11px; white-space: nowrap; text-align: center;
+      border: 1px solid rgba(0,0,0,0.08); box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    }
+    .room-label strong { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="panel">
+      <h1>3D Floor Plan</h1>
+      <p>Drag to orbit · scroll to zoom · right-drag to pan</p>
+      <div class="btn-row">
+        <button id="view-iso">Isometric</button>
+        <button id="view-top">Top</button>
+        <button id="view-front">Front</button>
+        <button id="toggle-roof">Hide Roof</button>
+        <button id="toggle-labels">Hide Labels</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
