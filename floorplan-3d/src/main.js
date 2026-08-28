@@ -179,6 +179,11 @@ const woodMat = furnitureMat(0x8a5a3b);
 const fabricMat = furnitureMat(0x5c7ea3);
 const whiteMat = furnitureMat(0xffffff);
 const counterMat = furnitureMat(0x555f66);
+const mirrorMat = new THREE.MeshStandardMaterial({ color: 0xdfeff5, metalness: 0.5, roughness: 0.12 });
+const tubMat = furnitureMat(0xfbfbfa);
+const trayMat = furnitureMat(0xd7dde0);
+const louverMat = furnitureMat(0x6b4a30);
+const closetMat = furnitureMat(0x9a8468);
 
 function local(room, u, v) {
   // u, v in [0,1] within the room footprint
@@ -191,22 +196,146 @@ function local(room, u, v) {
 function placeFurniture(room) {
   const kind = room.furniture;
   if (!kind) return;
-  const put = (u, v, sx, sy, sz, mat, ry = 0) => {
+
+  // baseY = height fixture sits at (for wall-mounted items like mirrors/
+  // cisterns); offX/offZ = extra world-space offset in metres, used to
+  // nudge a fixture off its (u,v) anchor toward the wall it backs onto.
+  const putAt = (u, v, sx, sy, sz, mat, baseY = 0, ry = 0, offX = 0, offZ = 0) => {
     const p = local(room, u, v);
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
-    mesh.position.set(toWorldX(p.x), sy / 2, toWorldZ(p.y));
+    mesh.position.set(toWorldX(p.x) + offX, baseY + sy / 2, toWorldZ(p.y) + offZ);
     mesh.rotation.y = ry;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     furnitureGroup.add(mesh);
+    return mesh;
+  };
+  const put = (u, v, sx, sy, sz, mat, ry = 0) => putAt(u, v, sx, sy, sz, mat, 0, ry);
+
+  // Footprint rectangle (world-space center/size) between two (u,v) corners.
+  const footprintBox = (u0, v0, u1, v1) => {
+    const p0 = local(room, u0, v0);
+    const p1 = local(room, u1, v1);
+    return {
+      cx: toWorldX((p0.x + p1.x) / 2),
+      cz: toWorldZ((p0.y + p1.y) / 2),
+      sx: Math.abs(p1.x - p0.x),
+      sz: Math.abs(p1.y - p0.y),
+    };
+  };
+
+  // Wall-hung toilet: bowl projecting from the wall named by `wallSide`,
+  // concealed cistern behind it flush against that wall.
+  const addWallToilet = (u, v, wallSide) => {
+    const horizontal = wallSide === 'N' || wallSide === 'S';
+    putAt(u, v, horizontal ? 0.38 : 0.55, 0.4, horizontal ? 0.55 : 0.38, whiteMat);
+    const sign = (wallSide === 'N' || wallSide === 'W') ? -1 : 1;
+    const offX = horizontal ? 0 : sign * 0.32;
+    const offZ = horizontal ? sign * 0.32 : 0;
+    putAt(u, v, horizontal ? 0.5 : 0.14, 0.9, horizontal ? 0.14 : 0.5, whiteMat, 0, 0, offX, offZ);
+  };
+
+  // Vanity counter (1 or 2 basins) against the wall named by `wallSide`,
+  // with a mirror mounted on that same wall above it.
+  const addVanity = (u, v, lengthM, wallSide, basins = 1) => {
+    const horizontal = wallSide === 'N' || wallSide === 'S';
+    putAt(u, v, horizontal ? lengthM : 0.5, 0.85, horizontal ? 0.5 : lengthM, counterMat);
+    const spread = basins === 2 ? [-lengthM / 4, lengthM / 4] : [0];
+    for (const off of spread) {
+      putAt(u, v, 0.34, 0.12, 0.34, whiteMat, 0.85, 0, horizontal ? off : 0, horizontal ? 0 : off);
+    }
+    const sign = (wallSide === 'N' || wallSide === 'W') ? -1 : 1;
+    const mOffX = horizontal ? 0 : sign * 0.27;
+    const mOffZ = horizontal ? sign * 0.27 : 0;
+    putAt(u, v, horizontal ? lengthM * 0.85 : 0.04, 0.7, horizontal ? 0.04 : lengthM * 0.85, mirrorMat, 1.1, 0, mOffX, mOffZ);
+  };
+
+  // Glass-enclosed shower stall (tiled tray + two glass screens) spanning
+  // the footprint rectangle between (u0,v0) and (u1,v1).
+  const addShowerStall = (u0, v0, u1, v1) => {
+    const { cx, cz, sx, sz } = footprintBox(u0, v0, u1, v1);
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.03, sz), trayMat);
+    tray.position.set(cx, 0.015, cz);
+    tray.receiveShadow = true;
+    furnitureGroup.add(tray);
+    const h = 2.0, t = 0.02;
+    const screen = (wsx, wsz, wcx, wcz) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(wsx, h, wsz), glassMat);
+      m.position.set(wcx, h / 2, wcz);
+      furnitureGroup.add(m);
+    };
+    screen(sx, t, cx, cz - sz / 2);
+    screen(t, sz, cx - sx / 2, cz);
+  };
+
+  // Bathtub (outer shell + inset basin) spanning the footprint rectangle.
+  const addBathtub = (u0, v0, u1, v1) => {
+    const { cx, cz, sx, sz } = footprintBox(u0, v0, u1, v1);
+    const outer = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.55, sz), tubMat);
+    outer.position.set(cx, 0.275, cz);
+    outer.castShadow = true;
+    outer.receiveShadow = true;
+    furnitureGroup.add(outer);
+    const basin = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(sx - 0.16, 0.2), 0.32, Math.max(sz - 0.16, 0.2)),
+      furnitureMat(0xeaf3f5),
+    );
+    basin.position.set(cx, 0.45, cz);
+    furnitureGroup.add(basin);
+  };
+
+  // Vertical partition wall inside the room (e.g. a private toilet
+  // compartment), running along `wallSide`'s axis, centred at (u,v).
+  const addPartition = (u, v, lengthM, wallSide) => {
+    const horizontal = wallSide === 'N' || wallSide === 'S';
+    putAt(u, v, horizontal ? lengthM : 0.08, 2.1, horizontal ? 0.08 : lengthM, whiteMat);
+  };
+
+  // Louvered timber screen: stacked horizontal slats along the wall named
+  // by `wallSide`, centred at (u,v).
+  const addLouverScreen = (u, v, lengthM, wallSide) => {
+    const horizontal = wallSide === 'N' || wallSide === 'S';
+    const slats = 6;
+    for (let i = 0; i < slats; i++) {
+      const y = 0.3 + i * 0.28;
+      putAt(u, v, horizontal ? lengthM : 0.05, 0.06, horizontal ? 0.05 : lengthM, louverMat, y);
+    }
   };
 
   if (kind === 'bed') {
     put(0.28, 0.32, 1.6, 0.5, 2.0, woodMat);
     put(0.28, 0.15, 1.5, 0.15, 0.5, whiteMat);
-  } else if (kind === 'toilet') {
-    put(0.2, 0.15, 0.4, 0.75, 0.4, whiteMat);
-    put(0.75, 0.2, 0.6, 0.5, 0.5, whiteMat);
+  } else if (kind === 'toilet_powder') {
+    // Toilet 1: powder room north (adjacent to the lift), store south.
+    const split = 0.44;
+    addWallToilet(0.78, split * 0.35, 'E');
+    addVanity(0.28, split * 0.78, 0.7, 'S');
+    put(0.5, split + (1 - split) * 0.5, 1.0, 1.5, 0.4, woodMat); // store shelving
+  } else if (kind === 'toilet_ensuite_linear') {
+    // Toilet 2: shower (north) -> toilet (middle) -> vanity (south, near entry).
+    addShowerStall(0.05, 0.06, 0.95, 0.32);
+    addWallToilet(0.5, 0.55, 'W');
+    addVanity(0.5, 0.86, 0.6, 'S');
+  } else if (kind === 'toilet_ensuite_corner') {
+    // Toilet 3: walk-in closet (north) above, bathroom (south) below.
+    const split = 0.33;
+    const t = (frac) => split + frac * (1 - split); // rescale into the [split,1] bathroom zone
+    put(0.5, split * 0.5, 2.2, 1.9, 0.5, closetMat); // hanging rail block
+    addShowerStall(0.08, t(0.05), 0.92, t(0.4));
+    addWallToilet(0.18, t(0.68), 'W');
+    addVanity(0.88, t(0.8), 0.7, 'E');
+  } else if (kind === 'toilet_master') {
+    // Toilet 4: bathtub + walk-in shower (west) and double vanity (east)
+    // in the north bathroom zone; toilet compartment in the far corner;
+    // dressing/closet fills the south end.
+    const split = 0.49;
+    addBathtub(0.04, split * 0.1, 0.32, split * 0.62);
+    addShowerStall(0.34, split * 0.06, 0.58, split * 0.7);
+    addPartition(0.72, split * 0.85, 0.9, 'S');
+    addWallToilet(0.85, split * 0.4, 'E');
+    addLouverScreen(0.72, split * 0.15, 0.7, 'N');
+    addVanity(0.62, split * 0.8, 0.9, 'S', 2);
+    put(0.5, split + (1 - split) * 0.5, 2.6, 2.0, 0.5, closetMat); // dressing/closet block
   } else if (kind === 'core') {
     // handled separately (lift + stairs)
   } else if (kind === 'kitchen') {
