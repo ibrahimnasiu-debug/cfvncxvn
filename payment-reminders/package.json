@@ -1,0 +1,17 @@
+{
+  "name": "payment-reminders",
+  "version": "1.0.0",
+  "description": "Track payments and bills with expiry/due dates, status, and reminders",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": ["payments", "reminders", "due-dates"],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "vite": "^8.2.2"
+  }
+}
